@@ -205,12 +205,17 @@ def main():
 
     # ---- 田中貴金属（店頭小売・買取） -----------------------------------
     retail_meta = dict(RETAIL_META)
+    # 日次表（d-gold.php）が落ちていても最新値は更新できるよう、履歴の取得は
+    # 最新値とは別に扱う。履歴が取れなかった回は既存の履歴をそのまま使う。
     try:
         fresh_daily = tanaka.fetch_daily_retail_history()
         cleaned, rejected = validate.clean_series(fresh_daily, "retail")
         warnings.extend(rejected)
         retail_history = merge_series(retail_history, cleaned)
+    except (FetchError, validate.ValidationError, ValueError, KeyError) as error:
+        warnings.append("店頭小売価格の履歴の取得に失敗（既存の履歴を維持）: " + str(error))
 
+    try:
         latest = tanaka.fetch_latest()
         before_latest = dict(
             (key, value) for key, value in retail_history.items() if key < latest["date"]

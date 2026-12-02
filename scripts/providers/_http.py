@@ -26,14 +26,29 @@ class FetchError(RuntimeError):
     """取得に失敗したことを表す例外。"""
 
 
-def fetch_bytes(url: str, timeout: int = 30, retries: int = 3, headers: dict | None = None) -> bytes:
+# リトライ前の待ち時間（秒）。要素数 + 1 が最大試行回数になる。
+# 取得元の一時的な 503 / 504 をやり過ごせるよう、間隔を広げながら待つ。
+# 1 URL あたりの最悪所要時間はおよそ 4 回 × timeout + 50 秒で、
+# ワークフローの timeout-minutes: 10 に収まる範囲にしてある。
+RETRY_WAITS = (5, 15, 30)
+
+
+def _is_retryable(error: Exception) -> bool:
+    """一時的な失敗かどうか。4xx（429 を除く）は待っても直らないので再試行しない。"""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 429 or error.code >= 500
+    return True
+
+
+def fetch_bytes(url: str, timeout: int = 30, retries: int | None = None, headers: dict | None = None) -> bytes:
     """URL の内容をバイト列で返す。リトライ付き。"""
     merged = dict(DEFAULT_HEADERS)
     if headers:
         merged.update(headers)
 
+    waits = RETRY_WAITS if retries is None else RETRY_WAITS[: max(retries - 1, 0)]
     last_error: Exception | None = None
-    for attempt in range(retries):
+    for attempt in range(len(waits) + 1):
         try:
             request = urllib.request.Request(url, headers=merged)
             with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -41,10 +56,12 @@ def fetch_bytes(url: str, timeout: int = 30, retries: int = 3, headers: dict | N
                 if response.headers.get("Content-Encoding") == "gzip":
                     body = gzip.decompress(body)
                 return body
-        except Exception as error:  # noqa: BLE001 - ネットワーク系は全部リトライ対象
+        except Exception as error:  # noqa: BLE001 - ネットワーク系はまとめて捕まえ、再試行するかは下で判定
             last_error = error
-            if attempt < retries - 1:
-                time.sleep(2 * (attempt + 1))
+            if attempt < len(waits) and _is_retryable(error):
+                time.sleep(waits[attempt])
+                continue
+            break
     raise FetchError(f"{url} の取得に失敗しました: {last_error}")
 
 
