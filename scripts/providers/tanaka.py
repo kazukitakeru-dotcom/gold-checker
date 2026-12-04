@@ -30,7 +30,11 @@ _SCRIPT = re.compile(r"<(script|style)[^>]*>.*?</\1>", re.S)
 _ROW = re.compile(r"<tr[^>]*>(.*?)</tr>", re.S)
 _CELL = re.compile(r"<t[dh][^>]*>(.*?)</t[dh]>", re.S)
 _TABLE = re.compile(r"<table[^>]*>(.*?)</table>", re.S)
-_PUBLISHED = re.compile(r"(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})\s*公表")
+# 公表日時の表記。旧表記「2026年09月11日 17:00公表(日本時間)」と、
+# 2026年12月から使われている「地金価格2026年12月04日 17:00（日本時間）」の両方を読む。
+_PUBLISHED = re.compile(
+    r"(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})\s*(?:公表|[（(]\s*日本時間\s*[)）])"
+)
 _YEAR_MONTH = re.compile(r"(\d{4})年\s*(\d{1,2})月")
 _DAY = re.compile(r"^(\d{1,2})日$")
 
@@ -65,7 +69,8 @@ def fetch_latest() -> dict:
     """最新公表の店頭小売価格・店頭買取価格を返す。"""
     html = fetch_text(TOP_URL)
 
-    published = _PUBLISHED.search(_SCRIPT.sub("", html))
+    # 日付と時刻が別のタグに分かれていても読めるよう、タグを除いた本文から探す。
+    published = _PUBLISHED.search(_clean(_SCRIPT.sub("", html)))
     if not published:
         raise FetchError("田中貴金属のページから公表日時を読み取れませんでした")
     year, month, day, hour, minute = (int(value) for value in published.groups())

@@ -29,7 +29,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
 
     steps:
       - name: リポジトリを取得
@@ -47,6 +47,19 @@ jobs:
         with:
           path: '.'
 
+      # GitHub 側の一時的な不具合（直前にアップロードした公開物が見つからない、
+      # Pages の反映待ちで時間切れになる等）で失敗することがあるため、
+      # 1 回目が失敗したときだけ少し待ってもう一度だけデプロイする。
       - name: デプロイ
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: 失敗時は少し待つ
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+
+      - name: デプロイ（再試行）
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
