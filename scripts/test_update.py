@@ -123,6 +123,20 @@ LATEST_FIXTURE = """
 </body></html>
 """
 
+# 2026年12月からの表記（「公表」の語がなく「（日本時間）」で終わる）。
+LATEST_FIXTURE_2026_12 = """
+<html><body>
+<h3>地金価格<span>2026年12月04日 17:00</span>（日本時間）</h3>
+<p>地金・コイン価格は、原則として9:30と14:00に公表します。</p>
+<table>
+  <tr><th>&nbsp;</th><th>店頭小売価格<br>（税込）</th><th>小売価格<br>前日比</th>
+      <th>店頭買取価格<br>（税込）</th><th>買取価格<br>前日比</th><th>&nbsp;</th></tr>
+  <tr><th>金</th><td>20,982 円</td><td>+68 円</td><td>20,433 円</td><td>-124 円</td>
+      <td><a href="d-gold.php">価格推移</a></td></tr>
+</table>
+</body></html>
+"""
+
 DAILY_FIXTURE_HEADER = (
     "<tr><th>&nbsp;</th><th>2025年10月</th><th>2025年11月</th><th>2025年12月</th>"
     "<th>2026年1月</th><th>2026年2月</th><th>2026年3月</th><th>2026年4月</th>"
@@ -159,6 +173,13 @@ def test_tanaka_parsers(monkey_html_latest: str, monkey_html_daily: str) -> None
         check(latest["buy_price"] == 23415, "店頭買取価格を読み取れる")
         check(latest["date"] == "2026-09-11", "公表日を読み取れる")
         check(latest["published_at"].endswith("T17:00:00+09:00"), "公表時刻を読み取れる")
+
+        tanaka.fetch_text = lambda url, **kwargs: LATEST_FIXTURE_2026_12
+        latest = tanaka.fetch_latest()
+        check(latest["date"] == "2026-12-04", "新表記（日本時間）の公表日を読み取れる")
+        check(latest["published_at"].endswith("T17:00:00+09:00"), "新表記の公表時刻を読み取れる")
+        check(latest["retail_price"] == 20982, "新表記ページの店頭小売価格を読み取れる")
+        check(latest["buy_price"] == 20433, "新表記ページの店頭買取価格を読み取れる")
 
         tanaka.fetch_text = lambda url, **kwargs: monkey_html_daily
         history = tanaka.fetch_daily_retail_history()
